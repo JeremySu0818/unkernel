@@ -63,20 +63,23 @@ async function check(c) {
     "--distro", "none", "--timeout", "180", "--append", `console=hvc0 rdinit=/usr/bin/${c.program}${c.guestArgs ?? ""}`, ...c.args];
   const run = await new Promise((resolveRun) => {
     const child = spawn(process.execPath, args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
-    let text = "";
-    child.stdout.on("data", (chunk) => { text += chunk; });
-    child.stderr.on("data", (chunk) => { text += chunk; });
+    let text = "", stdout = "", stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; text += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; text += chunk; });
     child.on("error", (error) => { text += `${error}\n`; });
     const timer = setTimeout(() => child.kill("SIGKILL"), 240000);
-    child.on("close", (code, signal) => { clearTimeout(timer); resolveRun({ code, signal, text }); });
+    child.on("close", (code, signal) => { clearTimeout(timer); resolveRun({ code, signal, text, stdout, stderr }); });
   });
   await writeFile(join(output, `${c.name}.log`), run.text);
+  await writeFile(join(output, `${c.name}.stdout.log`), run.stdout);
+  await writeFile(join(output, `${c.name}.stderr.log`), run.stderr);
   const zero = c.program === "kwtest" ? /kwtest: 0 failure\(s\)/.test(run.text)
     : c.program.startsWith("fault-audit") ? /fault-audit: 0 failure\(s\)/.test(run.text)
     : c.program.startsWith("rng-audit") ? /rng-audit: rdrand .* ok=1/.test(run.text) && /rng-audit: rdseed .* ok=1/.test(run.text)
     : /abitest x86_64: 0x0+ failure\(s\)/.test(run.text) && /abitest32 i386: 0x0+ failure\(s\)/.test(run.text);
   const initExit = c.program !== "kwtest" && run.code === 253 && /Attempted to kill init! exitcode=0x0+(?:[^0-9a-fA-F]|$)/.test(run.text);
-  const referenceMatched = !references[c.program] || run.text.replace(/\r/g, "").split("\n")
+  // Host stderr can arrive between chunks of a guest console line.
+  const referenceMatched = !references[c.program] || run.stdout.replace(/\r/g, "").split("\n")
     .filter((line) => line.startsWith(c.program.startsWith("fault-audit") ? "fault-audit:" : "rng-audit:")).join("\n") + "\n" === references[c.program];
   const passed = zero && referenceMatched && !/\bFAIL\b/.test(run.text) && (run.code === 0 || initExit);
   const result = { name: c.name, exit: run.code, signal: run.signal, passed, referenceMatched, expectedInitExitPanic: initExit, hostParallelism: jobs };

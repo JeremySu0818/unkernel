@@ -1110,7 +1110,7 @@ pub fn execMovnti(s: c.St, insn: d.Insn, next_rip: u64) c.Error!c.Exit {
 }
 
 pub fn execVexBmi(s: c.St, insn: d.Insn, next_rip: u64) c.Error!c.Exit {
-    const size: u8 = if (insn.vex_w == 1) 64 else 32;
+    const size: u8 = if (insn.rexW()) 64 else 32;
     const m = widthMask(size);
     const sb = signBit(size);
     const rmv = try readRm(s, insn, next_rip, size) & m;
@@ -1246,7 +1246,7 @@ pub fn execVexBmi(s: c.St, insn: d.Insn, next_rip: u64) c.Error!c.Exit {
 
 pub fn execVexRorx(s: c.St, insn: d.Insn, next_rip: u64) c.Error!c.Exit {
     if (insn.vex_pp != 3 or !c.has(s, .bmi2)) return c.ill(s, insn.rawWord());
-    const size: u8 = if (insn.vex_w == 1) 64 else 32;
+    const size: u8 = if (insn.rexW()) 64 else 32;
     const v = try readRm(s, insn, next_rip, size) & widthMask(size);
     const cnt: u6 = @intCast(insn.imm & (size - 1));
     const res = if (size == 64) std.math.rotr(u64, v, cnt) else std.math.rotr(u32, @truncate(v), @as(u5, @intCast(cnt)));
