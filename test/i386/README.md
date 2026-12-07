@@ -43,6 +43,7 @@ SHA-NI and the prerequisites in `kernel/README.md`. The commands below
 assume the pinned Zig is available through `ZIG` or PATH.
 
 ```sh
+pnpm install --frozen-lockfile
 kernel/build.sh kernel
 kernel/build.sh smp
 kernel/build.sh base
@@ -50,9 +51,17 @@ kernel/build.sh base
 test/i386/prepare.sh
 node test/i386/matrix.mjs
 I386_KERNEL_WIDTH=64 node test/i386/matrix.mjs
-zig build test-x64
-zig build test-x64 -Dkwemu-atomics=true
+"${ZIG:-zig}" build test test-x64
+"${ZIG:-zig}" build test test-x64 -Dkwemu-atomics=true
+pnpm typecheck
+KPATCH_UP=vendor/build/kernel/vmlinux32.wasm \
+  KPATCH_SMP=vendor/build/kernel-smp/vmlinux32.wasm pnpm test:kpatch
 ```
+
+For the A64 differential checks, provide `qemu-aarch64` on PATH or set
+`QEMU_AARCH64`. It is a host-side functional reference, outside the kernel
+execution path. Each complete suite must report 99 A64 QEMU comparisons;
+a skipped comparison is not counted as passing.
 
 The matrix keeps logs, invocation arguments, statuses and kernel hashes in
 `vendor/build/i386/matrix/` (and `matrix-memory64/` for the original
@@ -64,7 +73,6 @@ expected kernel panic/status 253 is its established success condition.
 The browser check uses the upstream page and a fresh browser profile:
 
 ```sh
-pnpm install --frozen-lockfile
 npx playwright install chromium-headless-shell
 kernel/build.sh distro alpine
 node test/i386/run.mjs --pack-only
@@ -114,7 +122,7 @@ for variant in before after; do
   revision="$perf_commit"
   [ "$variant" = before ] && revision="$perf_commit^"
   git show "$revision:src/x64/jit/mem.zig" > src/x64/jit/mem.zig
-  zig build -Dkwemu-jit=true --prefix vendor/build/i386-kwemu
+  "${ZIG:-zig}" build -Dkwemu-jit=true --prefix vendor/build/i386-kwemu
   KWEMU="$PWD/vendor/build/i386-kwemu/lib/libkwemu.a" kernel/build.sh kernel
   cp vendor/build/kernel/vmlinux32.wasm "vendor/build/i386/kernel-$variant.wasm"
 done
@@ -141,7 +149,7 @@ there is no profiler in the timed runs. Each boot also verifies the actual
 4 MiB BusyBox digest against the host digest outside the timed intervals.
 
 The dated measurements, complete matrix and retained raw samples are in
-[RESULTS.md](RESULTS.md); [PR.txt](PR.txt) is the proposed upstream PR text.
+[RESULTS.md](RESULTS.md).
 
 ## Limits
 
